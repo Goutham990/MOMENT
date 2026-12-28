@@ -1,0 +1,2223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MOMENT — An Interactive Visualization of Time</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --glass-bg: rgba(12, 14, 19, 0.62);
+      --glass-bg-hover: rgba(20, 23, 30, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --text-primary: rgba(248, 249, 251, 0.96);
+      --text-secondary: rgba(212, 218, 228, 0.72);
+      --text-muted: rgba(180, 188, 204, 0.54);
+      --accent: #e5b869;
+      --accent-glow: rgba(229, 184, 105, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090b10;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    .font-serif-display {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(140%);
+      -webkit-backdrop-filter: blur(20px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: var(--text-primary);
+    }
+
+    .glass-btn.active {
+      background: rgba(229, 184, 105, 0.18);
+      border-color: rgba(229, 184, 105, 0.55);
+      color: #f6d592;
+      box-shadow: 0 0 16px rgba(229, 184, 105, 0.18);
+    }
+
+    /* Custom subtle range slider */
+    input[type="range"].time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 9999px;
+      outline: none;
+      background: rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+    }
+
+    input[type="range"].time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f6d592;
+      border: 2px solid #0e1015;
+      box-shadow: 0 0 12px rgba(246, 213, 146, 0.7);
+      cursor: grab;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].time-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.22);
+    }
+
+    input[type="range"].time-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f6d592;
+      border: 2px solid #0e1015;
+      box-shadow: 0 0 12px rgba(246, 213, 146, 0.7);
+      cursor: grab;
+    }
+
+    /* Scrollbar styling */
+    .subtle-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .subtle-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .subtle-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 9999px;
+    }
+
+    /* Smooth UI hide for contemplative fullscreen mode */
+    .ui-chrome {
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    body.contemplative-mode .ui-chrome {
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.contemplative-mode .ui-chrome-top {
+      transform: translateY(-16px);
+    }
+    body.contemplative-mode .ui-chrome-bottom {
+      transform: translateY(20px);
+    }
+    body.contemplative-mode .ui-chrome-side {
+      transform: translateX(20px);
+    }
+    body.contemplative-mode .ui-chrome-left {
+      transform: translateX(-20px);
+    }
+
+    #contemplative-overlay {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.65s ease;
+    }
+    body.contemplative-mode #contemplative-overlay {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Comparison Split Divider */
+    #compare-divider {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.75);
+      box-shadow: 0 0 18px rgba(0, 0, 0, 0.65);
+      z-index: 25;
+      cursor: ew-resize;
+      display: none;
+    }
+    #compare-divider.active {
+      display: block;
+    }
+    #compare-handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(12, 14, 19, 0.85);
+      border: 1.5px solid rgba(255, 255, 255, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(8px);
+    }
+
+    /* Toast notification */
+    #toast {
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+    #toast.hide {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+      pointer-events: none;
+    }
+
+    /* Dial handle hover */
+    #dial-sun-handle {
+      cursor: grab;
+      transition: r 0.15s ease;
+    }
+    #dial-sun-handle:active {
+      cursor: grabbing;
+    }
+
+    /* Responsive tweaks */
+    @media (max-width: 768px) {
+      #dial-card {
+        transform: scale(0.86);
+        transform-origin: bottom left;
+      }
+    }
+    @media (max-width: 640px) {
+      #dial-card {
+        display: none;
+      }
+    }
+
+    select option {
+      background: #14171f;
+      color: #f4f6fa;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 3D WebGL Canvas -->
+  <canvas id="scene-canvas" class="fixed inset-0 w-full h-full block"></canvas>
+
+  <!-- Subtle atmospheric vignette -->
+  <div class="fixed inset-0 pointer-events-none" style="background: radial-gradient(circle at center, transparent 58%, rgba(5, 7, 12, 0.38) 100%); z-index: 2;"></div>
+
+  <!-- Compare Split Divider -->
+  <div id="compare-divider" style="left: 50%;">
+    <div id="compare-handle" title="Drag to compare times">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m9 18-6-6 6-6"/><path d="m15 6 6 6-6 6"/>
+      </svg>
+    </div>
+    <!-- Floating side labels -->
+    <div class="absolute top-20 right-4 glass-panel px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap tabular-nums" id="compare-label-a">A · 06:15</div>
+    <div class="absolute top-20 left-4 glass-panel px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap tabular-nums" id="compare-label-b">B · 22:30</div>
+  </div>
+
+  <!-- Top Header Bar -->
+  <header class="ui-chrome ui-chrome-top fixed top-0 left-0 right-0 z-30 p-3 md:p-4 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand + Phase Badge -->
+    <div class="flex items-center gap-2.5 pointer-events-auto">
+      <div class="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2.5">
+        <span class="w-2 h-2 rounded-full transition-colors duration-500" id="phase-dot" style="background:#f5b762; box-shadow:0 0 10px #f5b762;"></span>
+        <span class="font-serif-display text-lg tracking-[0.22em] font-medium leading-none">MOMENT</span>
+        <span class="hidden sm:inline text-white/20">|</span>
+        <span class="hidden sm:inline text-[11px] tracking-wide uppercase text-white/75 font-medium whitespace-nowrap" id="phase-label">Golden Hour</span>
+      </div>
+
+      <!-- Location Selector -->
+      <div class="hidden lg:flex glass-panel rounded-full px-3 py-1.5 items-center gap-1.5 text-xs">
+        <i data-lucide="map-pin" class="w-3.5 h-3.5 text-amber-300/80"></i>
+        <select id="location-select" class="bg-transparent text-white/90 focus:outline-none cursor-pointer text-xs pr-1" aria-label="Select location">
+          <option value="kharagpur">Kharagpur, IN · 22.3°N</option>
+          <option value="tokyo">Tokyo, JP · 35.7°N</option>
+          <option value="london">London, UK · 51.5°N</option>
+          <option value="reykjavik">Reykjavik, IS · 64.1°N</option>
+          <option value="newyork">New York, US · 40.7°N</option>
+          <option value="sydney">Sydney, AU · 33.9°S</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Center Season & Date Controls -->
+    <div class="hidden xl:flex glass-panel rounded-full p-1 items-center gap-1 pointer-events-auto text-[11px]">
+      <input type="date" id="date-input" class="bg-transparent text-white/90 px-2.5 py-1 rounded-full focus:outline-none tabular-nums text-[11px]" aria-label="Simulated date" />
+      <span class="w-px h-4 bg-white/10"></span>
+      <button class="glass-btn px-2.5 py-1 rounded-full" data-season="spring">Spring</button>
+      <button class="glass-btn px-2.5 py-1 rounded-full" data-season="summer">Summer</button>
+      <button class="glass-btn px-2.5 py-1 rounded-full" data-season="autumn">Autumn</button>
+      <button class="glass-btn px-2.5 py-1 rounded-full" data-season="winter">Winter</button>
+    </div>
+
+    <!-- Right Action Toolbar -->
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-compare" class="glass-panel glass-btn rounded-full px-3 py-2 flex items-center gap-1.5 text-xs" title="Compare two times of day">
+        <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Compare</span>
+      </button>
+      <button id="btn-replay" class="glass-panel glass-btn rounded-full px-3 py-2 flex items-center gap-1.5 text-xs" title="Visual day replay (Dawn to Night)">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Replay</span>
+      </button>
+      <button id="btn-moments" class="glass-panel glass-btn rounded-full px-3 py-2 flex items-center gap-1.5 text-xs" title="Saved moments">
+        <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Moments</span>
+      </button>
+      <button id="btn-telemetry" class="glass-panel glass-btn rounded-full px-3 py-2 flex items-center gap-1.5 text-xs" title="Solar math & lighting telemetry">
+        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Data</span>
+      </button>
+      <button id="btn-contemplative" class="glass-panel glass-btn rounded-full p-2 text-xs" title="Contemplative fullscreen mode (F)">
+        <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Compare Mode Secondary Controls Bar -->
+  <div id="compare-bar" class="ui-chrome ui-chrome-top fixed top-16 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-2 hidden items-center gap-3 text-xs">
+    <div class="flex items-center gap-2">
+      <span class="text-white/55 font-medium">A</span>
+      <input type="time" id="compare-time-a" value="06:20" class="bg-white/10 rounded-full px-2.5 py-0.5 text-white tabular-nums focus:outline-none text-xs" />
+    </div>
+    <span class="text-white/25">vs</span>
+    <div class="flex items-center gap-2">
+      <span class="text-white/55 font-medium">B</span>
+      <input type="time" id="compare-time-b" value="22:30" class="bg-white/10 rounded-full px-2.5 py-0.5 text-white tabular-nums focus:outline-none text-xs" />
+    </div>
+    <button id="compare-swap" class="glass-btn rounded-full p-1" title="Swap times">
+      <i data-lucide="arrow-left-right" class="w-3.5 h-3.5"></i>
+    </button>
+    <button id="compare-preset-btn" class="glass-btn rounded-full px-2.5 py-1 text-[11px]" title="Cycle pair">Sunrise / Night</button>
+    <button id="compare-close" class="glass-btn rounded-full p-1 text-white/70" title="Exit compare mode">
+      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+    </button>
+  </div>
+
+  <!-- Circular Interactive Time Dial (Bottom Left) -->
+  <aside id="dial-card" class="ui-chrome ui-chrome-left fixed bottom-4 left-4 z-30 glass-panel rounded-3xl p-4 w-[244px]">
+    <div class="relative w-[212px] h-[212px] mx-auto">
+      <svg id="time-dial-svg" viewBox="0 0 220 220" class="w-full h-full overflow-visible">
+        <defs>
+          <linearGradient id="dial-day-arc" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#e97f5b" />
+            <stop offset="30%" stop-color="#f6cc7a" />
+            <stop offset="50%" stop-color="#87ceff" />
+            <stop offset="72%" stop-color="#f4b663" />
+            <stop offset="100%" stop-color="#d85f5f" />
+          </linearGradient>
+          <filter id="glow-sun" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        <!-- Background night track -->
+        <circle cx="110" cy="110" r="88" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="6" />
+
+        <!-- Subtle horizon reference line -->
+        <line x1="22" y1="110" x2="198" y2="110" stroke="rgba(255,255,255,0.1)" stroke-dasharray="2 4" stroke-width="1" />
+
+        <!-- Hour tick marks -->
+        <g id="dial-ticks"></g>
+
+        <!-- Dynamic daylight arc -->
+        <path id="dial-daylight-path" fill="none" stroke="url(#dial-day-arc)" stroke-width="6" stroke-linecap="round" opacity="0.88" />
+
+        <!-- Progress arc from midnight -->
+        <path id="dial-progress-path" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5" stroke-dasharray="3 3" />
+
+        <!-- Sunrise & Sunset markers -->
+        <g id="dial-sunrise-marker">
+          <circle cx="110" cy="110" r="3.5" fill="#f5a261" />
+        </g>
+        <g id="dial-sunset-marker">
+          <circle cx="110" cy="110" r="3.5" fill="#e06f6b" />
+        </g>
+
+        <!-- Cardinal hour labels -->
+        <text x="110" y="13" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-weight="500">12</text>
+        <text x="110" y="214" text-anchor="middle" fill="rgba(255,255,255,0.45)" font-size="9" font-weight="500">00</text>
+        <text x="12" y="113" text-anchor="middle" fill="rgba(255,255,255,0.4)" font-size="9" font-weight="500">06</text>
+        <text x="208" y="113" text-anchor="middle" fill="rgba(255,255,255,0.4)" font-size="9" font-weight="500">18</text>
+
+        <!-- Draggable sun/time handle -->
+        <g id="dial-handle-group" filter="url(#glow-sun)">
+          <circle id="dial-sun-halo" cx="110" cy="22" r="11" fill="rgba(246, 204, 122, 0.25)" />
+          <circle id="dial-sun-handle" cx="110" cy="22" r="6.5" fill="#f6d592" stroke="#0d0f14" stroke-width="2" />
+        </g>
+      </svg>
+
+      <!-- Center Readout inside the dial -->
+      <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+        <span class="text-[10px] uppercase tracking-[0.18em] text-white/45 mb-0.5" id="dial-date-short">Dec 29</span>
+        <span class="text-3xl font-light tracking-tight tabular-nums leading-none" id="dial-time-readout">16:05</span>
+        <span class="text-[10px] text-amber-200/80 mt-1.5 tabular-nums font-medium" id="dial-day-progress">69% of day</span>
+        <div class="flex items-center gap-2 mt-2 text-[9px] text-white/55 tabular-nums">
+          <span>↑ <span id="dial-sunrise-time">06:22</span></span>
+          <span class="text-white/20">·</span>
+          <span>↓ <span id="dial-sunset-time">17:04</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom micro metrics inside dial card -->
+    <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2.5 border-t border-white/10 text-[10px]">
+      <div>
+        <div class="text-white/45 uppercase tracking-wider text-[9px]">Elevation</div>
+        <div class="text-white/90 font-medium tabular-nums" id="dial-elevation">+11.2°</div>
+      </div>
+      <div class="text-right">
+        <div class="text-white/45 uppercase tracking-wider text-[9px]">Intensity</div>
+        <div class="text-white/90 font-medium tabular-nums" id="dial-intensity">38%</div>
+      </div>
+    </div>
+    <div class="mt-2 text-[9px] text-white/35 text-center leading-tight">
+      Illustrative solar model (NOAA approx.)
+    </div>
+  </aside>
+
+  <!-- Right Collapsible Telemetry & Math Mapping Drawer -->
+  <aside id="telemetry-drawer" class="ui-chrome ui-chrome-side fixed top-16 right-4 bottom-24 z-30 w-72 glass-panel rounded-3xl p-4 flex flex-col gap-3 overflow-y-auto subtle-scroll transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-[0.14em] text-white/90">Atmospheric Mapping</h2>
+        <p class="text-[10px] text-white/45">Mathematical state at current time</p>
+      </div>
+      <button id="close-telemetry" class="glass-btn rounded-full p-1">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- 24h Solar Curve Sparkline -->
+    <div class="bg-black/25 rounded-2xl p-3 border border-white/5">
+      <div class="flex justify-between items-center text-[10px] text-white/55 mb-2">
+        <span>24h Solar Altitude Curve</span>
+        <span class="tabular-nums text-amber-200/80" id="tel-day-length">10h 42m day</span>
+      </div>
+      <svg id="solar-curve-svg" viewBox="0 0 240 80" class="w-full h-20 overflow-visible">
+        <line x1="0" y1="45" x2="240" y2="45" stroke="rgba(255,255,255,0.14)" stroke-dasharray="2 3" stroke-width="1" />
+        <path id="solar-curve-fill" fill="rgba(229, 184, 105, 0.14)" />
+        <path id="solar-curve-line" fill="none" stroke="#f0c372" stroke-width="1.8" />
+        <line id="solar-curve-cursor" x1="160" y1="0" x2="160" y2="80" stroke="rgba(255,255,255,0.4)" stroke-dasharray="2 2" stroke-width="1" />
+        <circle id="solar-curve-dot" cx="160" cy="40" r="4" fill="#f6d592" stroke="#0e1015" stroke-width="1.5" />
+      </svg>
+      <div class="flex justify-between text-[9px] text-white/35 tabular-nums mt-1">
+        <span>00h</span><span>06h</span><span>12h</span><span>18h</span><span>24h</span>
+      </div>
+    </div>
+
+    <!-- Live Metrics Grid -->
+    <div class="grid grid-cols-2 gap-2 text-[11px]">
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Sun Azimuth</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-azimuth">243.4°</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Color Temp</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-kelvin">3,180 K</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Est. Illuminance</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-lux">14,200 lx</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Shadow Factor</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-shadow">5.0×</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Interior Lamps</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-interior">24%</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Star Visibility</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-stars">0%</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Declination</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-declination">-23.2°</div>
+      </div>
+      <div class="bg-white/5 rounded-xl p-2.5 border border-white/5">
+        <div class="text-white/45 text-[9px] uppercase tracking-wider">Lunar Phase</div>
+        <div class="text-white/95 font-medium tabular-nums mt-0.5" id="tel-moon">Waning 72%</div>
+      </div>
+    </div>
+
+    <!-- Camera Viewpoints -->
+    <div class="pt-2 border-t border-white/10">
+      <div class="text-[10px] uppercase tracking-wider text-white/45 mb-2">Camera Viewpoint</div>
+      <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+        <button class="glass-btn rounded-lg py-1.5 active" data-camera="hero">Courtyard</button>
+        <button class="glass-btn rounded-lg py-1.5" data-camera="pool">Reflection Pool</button>
+        <button class="glass-btn rounded-lg py-1.5" data-camera="interior">Interior Hearth</button>
+        <button class="glass-btn rounded-lg py-1.5" data-camera="aerial">Solar Aerial</button>
+      </div>
+    </div>
+
+    <!-- Date / Season & Location (for narrow screens) -->
+    <div class="pt-2 border-t border-white/10 xl:hidden space-y-2">
+      <div class="text-[10px] uppercase tracking-wider text-white/45">Date & Season</div>
+      <input type="date" id="date-input-mobile" class="w-full bg-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white tabular-nums" />
+      <div class="grid grid-cols-4 gap-1 text-[10px]">
+        <button class="glass-btn rounded-lg py-1" data-season="spring">Spr</button>
+        <button class="glass-btn rounded-lg py-1" data-season="summer">Sum</button>
+        <button class="glass-btn rounded-lg py-1" data-season="autumn">Aut</button>
+        <button class="glass-btn rounded-lg py-1" data-season="winter">Win</button>
+      </div>
+    </div>
+
+    <!-- Performance & Accessibility Controls -->
+    <div class="pt-2 border-t border-white/10 space-y-2 text-[11px]">
+      <div class="flex items-center justify-between">
+        <span class="text-white/70">Reduced Motion</span>
+        <button id="toggle-reduced-motion" class="glass-btn px-2.5 py-0.5 rounded-full text-[10px]">Off</button>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-white/70">Render Quality</span>
+        <span class="text-[10px] text-emerald-300/85 tabular-nums" id="perf-readout">Adaptive · 60 FPS</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Saved Moments Drawer -->
+  <aside id="moments-drawer" class="ui-chrome ui-chrome-side fixed top-16 right-4 bottom-24 z-30 w-72 glass-panel rounded-3xl p-4 flex flex-col gap-3 overflow-y-auto subtle-scroll transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-[0.14em] text-white/90">Saved Moments</h2>
+        <p class="text-[10px] text-white/45">Bookmark & compare lighting states</p>
+      </div>
+      <button id="close-moments" class="glass-btn rounded-full p-1">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <div class="flex gap-1.5">
+      <input type="text" id="moment-name-input" placeholder="Name this moment…" class="flex-1 bg-white/10 border border-white/10 rounded-full px-3 py-1.5 text-xs text-white placeholder-white/35 focus:outline-none focus:border-amber-300/60" />
+      <button id="btn-save-moment" class="glass-btn active rounded-full px-3 py-1.5 text-xs font-medium shrink-0">Save</button>
+    </div>
+
+    <div id="moments-list" class="flex flex-col gap-2 mt-1"></div>
+  </aside>
+
+  <!-- Bottom Timeline Dock -->
+  <nav class="ui-chrome ui-chrome-bottom fixed bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-24px)] sm:w-auto sm:min-w-[520px] max-w-[700px] lg:ml-[100px] xl:ml-0">
+    <div class="glass-panel rounded-3xl px-4 py-3 flex flex-col gap-2.5">
+      <!-- Top Row: Play/Pause, Speed, Time Display & Quick Presets -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-play" class="w-8 h-8 rounded-full bg-amber-200 text-neutral-950 flex items-center justify-center hover:bg-amber-100 transition active:scale-95" title="Play / Pause Time-Lapse (Space)">
+            <i data-lucide="play" class="w-3.5 h-3.5 ml-0.5" id="play-icon"></i>
+          </button>
+          <select id="speed-select" class="bg-white/10 border border-white/10 rounded-full px-2.5 py-1 text-[11px] text-white/90 focus:outline-none cursor-pointer tabular-nums" title="Time-lapse speed">
+            <option value="1">1× real-ish</option>
+            <option value="15">15× slow</option>
+            <option value="60" selected>60× drift</option>
+            <option value="240">240× lapse</option>
+          </select>
+          <span class="sm:hidden text-sm font-medium tabular-nums ml-1" id="mobile-time-readout">16:05</span>
+        </div>
+
+        <!-- Quick Jump Presets -->
+        <div class="flex items-center gap-1 overflow-x-auto max-w-full">
+          <button class="glass-btn px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap" data-jump="sunrise">Sunrise</button>
+          <button class="glass-btn px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap" data-jump="midday">Midday</button>
+          <button class="glass-btn px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap active" data-jump="golden">Golden</button>
+          <button class="glass-btn px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap" data-jump="sunset">Sunset</button>
+          <button class="glass-btn px-2.5 py-1 rounded-full text-[11px] whitespace-nowrap" data-jump="midnight">Midnight</button>
+        </div>
+      </div>
+
+      <!-- Bottom Row: Full 24h Scrubber -->
+      <div class="flex items-center gap-3">
+        <span class="text-[10px] text-white/45 tabular-nums w-8">00:00</span>
+        <div class="relative flex-1 flex items-center">
+          <input type="range" id="time-scrubber" class="time-slider" min="0" max="1439" step="1" value="965" aria-label="24-hour time scrubber" />
+        </div>
+        <span class="text-[10px] text-white/45 tabular-nums w-8 text-right">24:00</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Contemplative Fullscreen Floating Exit Pill -->
+  <div id="contemplative-overlay" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3">
+    <div class="glass-panel rounded-full px-5 py-2.5 flex items-center gap-4 text-xs">
+      <span class="font-serif-display tracking-[0.2em] text-sm">MOMENT</span>
+      <span class="text-white/25">·</span>
+      <span class="tabular-nums text-white/85" id="contemplative-time">16:05</span>
+      <span class="text-white/55 text-[11px]" id="contemplative-phase">Golden Hour</span>
+      <button id="btn-exit-contemplative" class="ml-2 glass-btn rounded-full px-2.5 py-1 text-[11px] flex items-center gap-1">
+        <i data-lucide="minimize-2" class="w-3 h-3"></i>
+        <span>Exit</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hide fixed top-20 left-1/2 z-50 glass-panel rounded-full px-4 py-1.5 text-xs text-white/95 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CONFIGURATION & ASTRONOMICAL ENGINE (NOAA Approximation)
+      // ============================================================
+      const LOCATIONS = {
+        kharagpur: { name: 'Kharagpur, India', lat: 22.346, lon: 87.31, tz: 5.5 },
+        tokyo:     { name: 'Tokyo, Japan',     lat: 35.676, lon: 139.65, tz: 9 },
+        london:    { name: 'London, UK',       lat: 51.507, lon: -0.128, tz: 0 },
+        reykjavik: { name: 'Reykjavik, Iceland', lat: 64.146, lon: -21.942, tz: 0 },
+        newyork:   { name: 'New York, USA',    lat: 40.713, lon: -74.006, tz: -5 },
+        sydney:    { name: 'Sydney, Australia', lat: -33.868, lon: 151.209, tz: 11 }
+      };
+
+      const SEASONS = {
+        spring: { date: '2026-03-20', label: 'Spring Equinox' },
+        summer: { date: '2026-06-21', label: 'Summer Solstice' },
+        autumn: { date: '2026-09-22', label: 'Autumn Equinox' },
+        winter: { date: '2026-12-21', label: 'Winter Solstice' }
+      };
+
+      const DEFAULT_MOMENTS = [
+        { id: 'preset-dawn',   name: 'First Light',      minutes: 392,  date: '2026-12-29', locationKey: 'kharagpur', cam: 'hero',     isPreset: true },
+        { id: 'preset-noon',   name: 'Oculus Zenith',    minutes: 735,  date: '2026-06-21', locationKey: 'kharagpur', cam: 'interior', isPreset: true },
+        { id: 'preset-golden', name: 'Amber Colonnade',  minutes: 995,  date: '2026-12-29', locationKey: 'kharagpur', cam: 'pool',     isPreset: true },
+        { id: 'preset-night',  name: 'Starlit Solarium', minutes: 1350, date: '2026-12-29', locationKey: 'kharagpur', cam: 'hero',     isPreset: true }
+      ];
+
+      const COMPARE_PAIRS = [
+        { a: 390, b: 1350, label: 'Sunrise / Night' },
+        { a: 720, b: 1010, label: 'Midday / Golden' },
+        { a: 380, b: 1025, label: 'Dawn / Sunset' },
+        { a: 540, b: 1200, label: 'Morning / Dusk' }
+      ];
+
+      const DEG = Math.PI / 180;
+      const RAD = 180 / Math.PI;
+
+      function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function dayOfYear(dateStr) {
+        const parts = dateStr.split('-').map(Number);
+        const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+        const start = new Date(Date.UTC(parts[0], 0, 0));
+        return Math.floor((d - start) / 86400000);
+      }
+
+      function formatMinutes(min) {
+        let m = ((Math.round(min) % 1440) + 1440) % 1440;
+        const hh = Math.floor(m / 60);
+        const mm = m % 60;
+        return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+      }
+
+      function formatShortDate(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return months[(m - 1) % 12] + ' ' + d;
+      }
+
+      function parseTimeToMinutes(tStr) {
+        if (!tStr) return 0;
+        const [h, m] = tStr.split(':').map(Number);
+        return clamp((h || 0) * 60 + (m || 0), 0, 1439);
+      }
+
+      // Approximate lunar phase from known New Moon epoch (Jan 18, 2026 UTC)
+      function getLunarPhase(dateStr) {
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const t = Date.UTC(y, m - 1, d) / 86400000;
+        const epoch = Date.UTC(2026, 0, 18) / 86400000;
+        const synodic = 29.53059;
+        let phase = ((t - epoch) % synodic + synodic) % synodic / synodic; // 0=new, 0.5=full
+        const illum = Math.round((1 - Math.cos(phase * Math.PI * 2)) * 50);
+        let label = 'New';
+        if (phase > 0.04 && phase < 0.22) label = 'Waxing Cres';
+        else if (phase >= 0.22 && phase <= 0.28) label = 'First Qtr';
+        else if (phase > 0.28 && phase < 0.46) label = 'Waxing Gib';
+        else if (phase >= 0.46 && phase <= 0.54) label = 'Full';
+        else if (phase > 0.54 && phase < 0.72) label = 'Waning Gib';
+        else if (phase >= 0.72 && phase <= 0.78) label = 'Last Qtr';
+        else if (phase > 0.78 && phase < 0.96) label = 'Waning Cres';
+        return { phase, illum, label };
+      }
+
+      // NOAA-style simplified solar position calculation
+      function computeSolarState(minutes, dateStr, loc) {
+        const N = dayOfYear(dateStr);
+        const lat = loc.lat * DEG;
+        const gamma = (2 * Math.PI / 365) * (N - 1 + ((minutes / 60) - 12) / 24);
+
+        // Equation of time (minutes)
+        const eot = 229.18 * (
+          0.000075 +
+          0.001868 * Math.cos(gamma) -
+          0.032077 * Math.sin(gamma) -
+          0.014615 * Math.cos(2 * gamma) -
+          0.040849 * Math.sin(2 * gamma)
+        );
+
+        // Solar declination (radians)
+        const decl =
+          0.006918 -
+          0.399912 * Math.cos(gamma) +
+          0.070257 * Math.sin(gamma) -
+          0.006758 * Math.cos(2 * gamma) +
+          0.000907 * Math.sin(2 * gamma) -
+          0.002697 * Math.cos(3 * gamma) +
+          0.00148 * Math.sin(3 * gamma);
+
+        const timeOffset = eot + 4 * loc.lon - 60 * loc.tz;
+        const trueSolarTime = minutes + timeOffset;
+        const hourAngleDeg = (trueSolarTime / 4) - 180;
+        const ha = hourAngleDeg * DEG;
+
+        const sinAlt = clamp(Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha), -1, 1);
+        const altRad = Math.asin(sinAlt);
+        const altDeg = altRad * RAD;
+
+        const cosAlt = Math.max(Math.cos(altRad), 1e-5);
+        let cosAz = clamp((Math.sin(decl) - Math.sin(lat) * sinAlt) / (Math.cos(lat) * cosAlt), -1, 1);
+        let azDeg = Math.acos(cosAz) * RAD;
+        if (Math.sin(ha) > 0) azDeg = 360 - azDeg;
+
+        // Calculate sunrise, solar noon, sunset (standard -0.833° refraction angle)
+        const solarNoonMin = 720 - 4 * loc.lon - eot + 60 * loc.tz;
+        const cosH0 = (Math.cos(90.833 * DEG) / (Math.cos(lat) * Math.cos(decl))) - Math.tan(lat) * Math.tan(decl);
+
+        let sunriseMin = null, sunsetMin = null, dayLengthHours = 0, polarState = null;
+        if (cosH0 < -1) {
+          polarState = 'polar_day';
+          dayLengthHours = 24;
+        } else if (cosH0 > 1) {
+          polarState = 'polar_night';
+          dayLengthHours = 0;
+        } else {
+          const ha0Deg = Math.acos(cosH0) * RAD;
+          sunriseMin = solarNoonMin - 4 * ha0Deg;
+          sunsetMin = solarNoonMin + 4 * ha0Deg;
+          dayLengthHours = (sunsetMin - sunriseMin) / 60;
+        }
+
+        // Convert Azimuth (0=N, 90=E, 180=S, 270=W) + Altitude into Three.js world vector
+        // World axes: +X = East, -X = West, +Y = Up, -Z = North, +Z = South
+        const azRad = azDeg * DEG;
+        const sunDir = new THREE.Vector3(
+          Math.cos(altRad) * Math.sin(azRad),
+          Math.sin(altRad),
+          -Math.cos(altRad) * Math.cos(azRad)
+        ).normalize();
+
+        // Derived atmospheric metrics
+        const daylightFactor = smoothstep(-6, 18, altDeg);
+        const goldenFactor = Math.exp(-Math.pow((altDeg - 4.5) / 7.5, 2));
+        const nightFactor = smoothstep(2, -13, altDeg);
+        const interiorGlow = clamp(smoothstep(16, -5, altDeg), 0.04, 1.0);
+        const starVisibility = clamp(smoothstep(0, -14, altDeg), 0, 1);
+
+        // Approximate color temperature (Kelvin)
+        const kelvin = Math.round(lerp(2200, 5850, smoothstep(-3, 38, altDeg)));
+        // Light intensity normalized (0..100%) & approx illuminance (lux)
+        const intensityNorm = clamp(Math.pow(clamp(altDeg / 72, 0, 1), 0.62) * smoothstep(-6, 4, altDeg), 0, 1);
+        const lux = altDeg > 0 ? Math.round(intensityNorm * 95000 + goldenFactor * 1200) : Math.round(lerp(2, 35, smoothstep(-16, 0, altDeg)));
+
+        // Shadow length factor (1 / tan(alt))
+        let shadowFactor = '—';
+        if (altDeg > 1.5) {
+          const sf = clamp(1 / Math.tan(altRad), 0.1, 20);
+          shadowFactor = sf >= 12 ? '>12×' : sf.toFixed(1) + '×';
+        }
+
+        // Phase label
+        let phaseLabel = 'Midnight';
+        let phaseColor = '#8ea6d9';
+        if (altDeg <= -18) { phaseLabel = 'Midnight'; phaseColor = '#7d96cf'; }
+        else if (altDeg <= -12) { phaseLabel = 'Astronomical Twilight'; phaseColor = '#8092cc'; }
+        else if (altDeg <= -6) { phaseLabel = 'Nautical Twilight'; phaseColor = '#9389c9'; }
+        else if (altDeg <= 0) { phaseLabel = minutes < solarNoonMin ? 'Civil Dawn' : 'Civil Dusk'; phaseColor = '#d4848e'; }
+        else if (altDeg <= 6) { phaseLabel = minutes < solarNoonMin ? 'Sunrise' : 'Sunset'; phaseColor = '#ee8b60'; }
+        else if (altDeg <= 16) { phaseLabel = minutes < solarNoonMin ? 'Morning Light' : 'Golden Hour'; phaseColor = '#f4c06e'; }
+        else if (altDeg <= 40) { phaseLabel = minutes < solarNoonMin ? 'Late Morning' : 'Afternoon'; phaseColor = '#a7d3f5'; }
+        else { phaseLabel = 'Solar Noon'; phaseColor = '#dceeff'; }
+
+        return {
+          minutes,
+          dateStr,
+          loc,
+          declDeg: decl * RAD,
+          altDeg,
+          azDeg,
+          sunDir,
+          sunriseMin,
+          sunsetMin,
+          solarNoonMin,
+          dayLengthHours,
+          polarState,
+          daylightFactor,
+          goldenFactor,
+          nightFactor,
+          interiorGlow,
+          starVisibility,
+          kelvin,
+          intensityNorm,
+          lux,
+          shadowFactor,
+          phaseLabel,
+          phaseColor,
+          lunar: getLunarPhase(dateStr)
+        };
+      }
+
+      // Compute sky zenith, mid, horizon, and sun light RGB colors continuously
+      function computePalette(solar) {
+        const alt = solar.altDeg;
+        const g = solar.goldenFactor;
+        const n = solar.nightFactor;
+        const d = solar.daylightFactor;
+
+        // Keyframe colors for smooth physically-inspired blending
+        const cNightZenith   = new THREE.Color(0x040711);
+        const cNightHorizon  = new THREE.Color(0x0f1a33);
+        const cTwiZenith     = new THREE.Color(0x162145);
+        const cTwiHorizon    = new THREE.Color(0x6d4766);
+        const cGoldZenith    = new THREE.Color(0x2d5082);
+        const cGoldHorizon   = new THREE.Color(0xe88d55);
+        const cDayZenith     = new THREE.Color(0x2c6eb8);
+        const cDayHorizon    = new THREE.Color(0xbcd8ee);
+
+        let zenith = new THREE.Color();
+        let horizon = new THREE.Color();
+
+        if (alt >= 16) {
+          zenith.copy(cGoldZenith).lerp(cDayZenith, smoothstep(16, 40, alt));
+          horizon.copy(cGoldHorizon).lerp(cDayHorizon, smoothstep(16, 36, alt));
+        } else if (alt >= 0) {
+          const t = smoothstep(0, 16, alt);
+          zenith.copy(cTwiZenith).lerp(cGoldZenith, t);
+          horizon.copy(cTwiHorizon).lerp(cGoldHorizon, t);
+        } else if (alt >= -12) {
+          const t = smoothstep(-12, 0, alt);
+          zenith.copy(cNightZenith).lerp(cTwiZenith, t);
+          horizon.copy(cNightHorizon).lerp(cTwiHorizon, t);
+        } else {
+          zenith.copy(cNightZenith);
+          horizon.copy(cNightHorizon);
+        }
+
+        // Seasonal gentle color temperature shift (winter crisp cooler sky, summer slightly warmer haze)
+        const N = dayOfYear(solar.dateStr);
+        const seasonWave = Math.sin((N - 81) / 365 * Math.PI * 2); // +1 summer, -1 winter
+        if (solar.loc.lat < 0) horizon.offsetHSL(0, 0, -0.01 * seasonWave);
+        else horizon.offsetHSL(0.01 * seasonWave, 0.02 * seasonWave, 0);
+
+        // Sun light color
+        const sunColor = new THREE.Color(0xffd0a0);
+        if (alt > 18) sunColor.lerp(new THREE.Color(0xfff6e8), smoothstep(18, 42, alt));
+        else if (alt > 0) sunColor.copy(new THREE.Color(0xff8c48)).lerp(new THREE.Color(0xffe0b0), smoothstep(0, 18, alt));
+        else sunColor.setHex(0x88a8e0); // subtle moonlight
+
+        // Cloud tint
+        const cloudColor = new THREE.Color(0xf4f7fb);
+        if (alt < 14 && alt > -8) cloudColor.lerp(new THREE.Color(0xffb27a), g * 0.85);
+        if (alt <= -2) cloudColor.lerp(new THREE.Color(0x16223c), smoothstep(-2, -12, alt));
+
+        return { zenith, horizon, sunColor, cloudColor, d, g, n };
+      }
+
+      // ============================================================
+      // 2. APPLICATION STATE
+      // ============================================================
+      const state = {
+        minutes: 965, // 16:05 Golden Hour initial view
+        dateStr: '2026-12-29',
+        locationKey: 'kharagpur',
+        isPlaying: false,
+        speed: 60,
+        isReplaying: false,
+        isContemplative: false,
+        compareMode: false,
+        compareSplit: 0.5,
+        compareMinutesA: 390,
+        compareMinutesB: 1350,
+        comparePairIdx: 0,
+        activeCameraPreset: 'hero',
+        reducedMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        savedMoments: [],
+        lastShadowKey: '',
+        dirty: true
+      };
+
+      try {
+        const stored = localStorage.getItem('moment_saved_v1');
+        if (stored) state.savedMoments = JSON.parse(stored);
+      } catch (e) { /* sandbox storage fallback */ }
+
+      // ============================================================
+      // 3. THREE.JS SCENE, RENDERER & ADAPTIVE PERFORMANCE
+      // ============================================================
+      const canvas = document.getElementById('scene-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      let currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      renderer.setPixelRatio(currentPixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x1a2233, 0.0055);
+
+      const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.2, 600);
+      const CAMERA_PRESETS = {
+        hero:     { pos: new THREE.Vector3(24, 9.2, 27), target: new THREE.Vector3(-1, 3.2, -1.5) },
+        pool:     { pos: new THREE.Vector3(-19, 3.1, 25), target: new THREE.Vector3(2.5, 4.2, -2) },
+        interior: { pos: new THREE.Vector3(-6.2, 2.7, 7.6), target: new THREE.Vector3(5.2, 2.4, -3.6) },
+        aerial:   { pos: new THREE.Vector3(26, 26, 28), target: new THREE.Vector3(0, 1.5, 0) }
+      };
+      const camTarget = CAMERA_PRESETS.hero.target.clone();
+      camera.position.copy(CAMERA_PRESETS.hero.pos);
+
+      // Lightweight smooth OrbitController (drag + wheel + touch, zero external dependency issues)
+      const orbit = {
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        radius: 37,
+        theta: Math.atan2(24, 27),
+        phi: Math.acos(clamp((9.2 - 3.2) / 37, -0.9, 0.99)),
+        targetTheta: Math.atan2(24, 27),
+        targetPhi: Math.acos(clamp((9.2 - 3.2) / 37, -0.9, 0.99)),
+        targetRadius: 37
+      };
+
+      function syncOrbitFromCamera() {
+        const offset = new THREE.Vector3().subVectors(camera.position, camTarget);
+        orbit.radius = orbit.targetRadius = Math.max(8, offset.length());
+        orbit.theta = orbit.targetTheta = Math.atan2(offset.x, offset.z);
+        orbit.phi = orbit.targetPhi = clamp(Math.acos(clamp(offset.y / orbit.radius, -1, 1)), 0.14, 1.48);
+      }
+      syncOrbitFromCamera();
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        orbit.isDragging = true;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!orbit.isDragging) return;
+        const dx = e.clientX - orbit.lastX;
+        const dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        orbit.targetTheta -= dx * 0.0055;
+        orbit.targetPhi = clamp(orbit.targetPhi - dy * 0.0045, 0.16, 1.47);
+      });
+      window.addEventListener('pointerup', () => {
+        orbit.isDragging = false;
+        canvas.style.cursor = 'grab';
+      });
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        orbit.targetRadius = clamp(orbit.targetRadius + e.deltaY * 0.032, 10, 72);
+      }, { passive: false });
+      canvas.style.cursor = 'grab';
+
+      // ============================================================
+      // 4. PROCEDURAL PBR TEXTURES (Zero external image downloads)
+      // ============================================================
+      function makeTravertineTexture(baseHex, streakHex, grid = false) {
+        const c = document.createElement('canvas');
+        c.width = 512; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 512, 512);
+        // Subtle horizontal travertine mineral veins
+        for (let i = 0; i < 160; i++) {
+          ctx.fillStyle = streakHex;
+          ctx.globalAlpha = 0.04 + Math.random() * 0.07;
+          const y = Math.random() * 512;
+          const h = 1 + Math.random() * 5;
+          ctx.fillRect(0, y, 512, h);
+        }
+        // Subtle grain speckles
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#000000';
+          ctx.globalAlpha = 0.02 + Math.random() * 0.03;
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+        }
+        if (grid) {
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = '#3a342c';
+          ctx.lineWidth = 2;
+          for (let g = 0; g <= 512; g += 128) {
+            ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+          }
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      const concreteTex = makeTravertineTexture('#cbc4b9', '#9c9385', false);
+      concreteTex.repeat.set(2, 2);
+      const stoneFloorTex = makeTravertineTexture('#d7cfc1', '#ab9e8d', true);
+      stoneFloorTex.repeat.set(5, 5);
+      const darkStoneTex = makeTravertineTexture('#7b766f', '#524e48', false);
+      darkStoneTex.repeat.set(2, 1);
+
+      // ============================================================
+      // 5. CUSTOM GLSL SHADERS: SKY, CLOUDS, STARS & WATER
+      // ============================================================
+      const skyUniforms = {
+        uSunDir: { value: new THREE.Vector3(0.5, 0.2, 0.8) },
+        uZenithColor: { value: new THREE.Color(0x2d5082) },
+        uHorizonColor: { value: new THREE.Color(0xe88d55) },
+        uSunColor: { value: new THREE.Color(0xffb56b) },
+        uNightFactor: { value: 0.0 },
+        uMoonDir: { value: new THREE.Vector3(-0.5, 0.3, -0.8) }
+      };
+
+      const skyMaterial = new THREE.ShaderMaterial({
+        uniforms: skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uSunDir;
+          uniform vec3 uZenithColor;
+          uniform vec3 uHorizonColor;
+          uniform vec3 uSunColor;
+          uniform float uNightFactor;
+          uniform vec3 uMoonDir;
+          varying vec3 vWorldPos;
+
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y, -0.15, 1.0);
+
+            // Smooth atmospheric gradient with rich horizon band
+            float t = pow(max(h, 0.0), 0.52);
+            vec3 sky = mix(uHorizonColor, uZenithColor, t);
+
+            // Subtle darker reflection below horizon plane
+            if (dir.y < 0.0) {
+              sky = mix(uHorizonColor, uZenithColor * 0.3, clamp(-dir.y * 5.0, 0.0, 1.0));
+            }
+
+            // Sun disc & Mie scattering glow halo
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            float horizonGlow = pow(sunDot, 5.0) * (1.0 - max(dir.y, 0.0)) * 0.55;
+            float mie = pow(sunDot, 42.0) * 0.48 + pow(sunDot, 10.0) * 0.14;
+            float sunDisc = smoothstep(0.9991, 0.9997, sunDot);
+            float sunVis = smoothstep(-0.08, 0.03, uSunDir.y);
+
+            sky += uSunColor * (mie + horizonGlow) * sunVis;
+            sky = mix(sky, vec3(1.0, 0.98, 0.92) * 1.45, sunDisc * sunVis);
+
+            // Moon disc & soft silver aura at night
+            float moonDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+            float moonAura = pow(moonDot, 64.0) * 0.25 * uNightFactor;
+            float moonDisc = smoothstep(0.9993, 0.99965, moonDot) * uNightFactor;
+            sky += vec3(0.76, 0.85, 1.0) * moonAura;
+            sky = mix(sky, vec3(0.92, 0.95, 1.0), moonDisc * smoothstep(-0.05, 0.05, uMoonDir.y));
+
+            gl_FragColor = vec4(sky, 1.0);
+          }
+        `
+      });
+      const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(280, 48, 32), skyMaterial);
+      scene.add(skyMesh);
+
+      // Volumetric-feeling procedural cloud dome shader
+      const cloudUniforms = {
+        uTime: { value: 0 },
+        uCloudColor: { value: new THREE.Color(0xf6d3a5) },
+        uSunColor: { value: new THREE.Color(0xff9f55) },
+        uSunDir: { value: new THREE.Vector3(0.5, 0.2, 0.8) },
+        uNightFactor: { value: 0.0 },
+        uCoverage: { value: 0.44 }
+      };
+      const cloudMaterial = new THREE.ShaderMaterial({
+        uniforms: cloudUniforms,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.BackSide,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uCloudColor;
+          uniform vec3 uSunColor;
+          uniform vec3 uSunDir;
+          uniform float uNightFactor;
+          uniform float uCoverage;
+          varying vec3 vDir;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                       mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+          float fbm(vec2 p) {
+            float v = 0.0;
+            float a = 0.5;
+            for (int i = 0; i < 4; i++) {
+              v += a * noise(p);
+              p = p * 2.04 + vec2(17.2, 9.4);
+              a *= 0.5;
+            }
+            return v;
+          }
+
+          void main() {
+            if (vDir.y < 0.03) discard;
+            vec2 uv = (vDir.xz / (vDir.y + 0.16)) * 1.15;
+            uv.x += uTime * 0.03;
+            uv.y += uTime * 0.012;
+
+            float n = fbm(uv * 1.35);
+            float n2 = fbm(uv * 2.6 - vec2(uTime * 0.018, 0.0));
+            float density = smoothstep(uCoverage, uCoverage + 0.34, n * 0.72 + n2 * 0.32);
+
+            float fadeHorizon = smoothstep(0.03, 0.24, vDir.y);
+            float sunDot = max(dot(vDir, normalize(uSunDir)), 0.0);
+            vec3 rim = uSunColor * pow(sunDot, 4.0) * 0.45 * (1.0 - uNightFactor);
+            vec3 col = uCloudColor + rim;
+            float alpha = density * fadeHorizon * mix(0.62, 0.22, uNightFactor);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `
+      });
+      const cloudDome = new THREE.Mesh(new THREE.SphereGeometry(240, 40, 24), cloudMaterial);
+      scene.add(cloudDome);
+
+      // Starfield Shader (2,400 stars with magnitude & twinkle)
+      const starCount = 2400;
+      const starPositions = new Float32Array(starCount * 3);
+      const starSizes = new Float32Array(starCount);
+      const starSeeds = new Float32Array(starCount);
+      const starColors = new Float32Array(starCount * 3);
+
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(Math.pow(Math.random(), 0.78)); // concentrate slightly higher above horizon
+        const r = 258;
+        starPositions[i * 3]     = r * Math.sin(phi) * Math.cos(theta);
+        starPositions[i * 3 + 1] = Math.abs(r * Math.cos(phi)) + 6;
+        starPositions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+        starSizes[i] = Math.random() < 0.06 ? 2.6 + Math.random() * 1.6 : 0.8 + Math.random() * 1.4;
+        starSeeds[i] = Math.random() * 100.0;
+
+        // Subtle blackbody color tint
+        const tint = Math.random();
+        if (tint < 0.25) { starColors[i*3]=0.78; starColors[i*3+1]=0.86; starColors[i*3+2]=1.0; }
+        else if (tint < 0.8) { starColors[i*3]=0.96; starColors[i*3+1]=0.96; starColors[i*3+2]=1.0; }
+        else { starColors[i*3]=1.0; starColors[i*3+1]=0.88; starColors[i*3+2]=0.72; }
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+      starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSizes, 1));
+      starGeo.setAttribute('aSeed', new THREE.BufferAttribute(starSeeds, 1));
+      starGeo.setAttribute('aColor', new THREE.BufferAttribute(starColors, 3));
+
+      const starUniforms = {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uPixelRatio: { value: currentPixelRatio }
+      };
+      const starMat = new THREE.ShaderMaterial({
+        uniforms: starUniforms,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          attribute float aSize;
+          attribute float aSeed;
+          attribute vec3 aColor;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          varying vec3 vColor;
+          varying float vTwinkle;
+          void main() {
+            vColor = aColor;
+            vTwinkle = 0.65 + 0.35 * sin(uTime * 1.4 + aSeed);
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize * uPixelRatio;
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          varying vec3 vColor;
+          varying float vTwinkle;
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float glow = smoothstep(0.5, 0.0, d);
+            gl_FragColor = vec4(vColor, glow * vTwinkle * uOpacity);
+          }
+        `
+      });
+      const stars = new THREE.Points(starGeo, starMat);
+      scene.add(stars);
+
+      // Reflective Infinity Pool Water Shader
+      const waterUniforms = {
+        uTime: { value: 0 },
+        uSunDir: { value: new THREE.Vector3(0.5, 0.2, 0.8) },
+        uSunColor: { value: new THREE.Color(0xffb56b) },
+        uSkyHorizon: { value: new THREE.Color(0xe88d55) },
+        uSkyZenith: { value: new THREE.Color(0x2d5082) },
+        uInteriorGlow: { value: 0.2 },
+        uNightFactor: { value: 0.0 }
+      };
+      const waterMat = new THREE.ShaderMaterial({
+        uniforms: waterUniforms,
+        transparent: true,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunColor;
+          uniform vec3 uSkyHorizon;
+          uniform vec3 uSkyZenith;
+          uniform float uInteriorGlow;
+          uniform float uNightFactor;
+          varying vec3 vWorldPos;
+
+          void main() {
+            vec2 p = vWorldPos.xz;
+            // Multi-directional organic infinity pool micro-ripples
+            float w1 = sin(p.x * 0.53 + uTime * 0.62) * cos(p.y * 0.41 - uTime * 0.43);
+            float w2 = sin((p.x * 1.17 - p.y * 0.89) + uTime * 0.88);
+            float w3 = cos((p.x * 0.31 + p.y * 0.97) - uTime * 0.37);
+            float distFade = exp(-length(p) * 0.018);
+            float amp = 0.0085 * distFade;
+            vec3 normal = normalize(vec3((w1 + w2 * 0.55 + w3 * 0.45) * amp, 1.0, (w1 * 0.65 - w2 * 0.8 + w3 * 0.5) * amp));
+
+            vec3 viewDir = normalize(cameraPosition - vWorldPos);
+            float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.2);
+            fresnel = clamp(0.18 + fresnel * 0.78, 0.0, 0.94);
+
+            vec3 refl = reflect(-viewDir, normal);
+            vec3 envColor = mix(uSkyHorizon, uSkyZenith, pow(clamp(refl.y, 0.0, 1.0), 0.65));
+
+            // Deep pool base tint
+            vec3 deepColor = mix(vec3(0.05, 0.14, 0.18), vec3(0.02, 0.04, 0.09), uNightFactor);
+
+            // Crisp solar specular shimmer path
+            vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
+            float spec = pow(max(dot(normal, halfVec), 0.0), 160.0) * smoothstep(-0.04, 0.08, uSunDir.y);
+            float broadSpec = pow(max(dot(normal, halfVec), 0.0), 18.0) * 0.18 * smoothstep(-0.04, 0.08, uSunDir.y);
+
+            // Warm interior bounce glow near pavilion window facade
+            float distFacade = length(p - vec2(1.0, 0.5));
+            float facadeWarmth = exp(-distFacade * 0.11) * uInteriorGlow * 0.42;
+            vec3 warmGlow = vec3(1.0, 0.62, 0.25) * facadeWarmth;
+
+            vec3 col = mix(deepColor, envColor, fresnel) + uSunColor * (spec * 1.7 + broadSpec) + warmGlow;
+            gl_FragColor = vec4(col, 0.93);
+          }
+        `
+      });
+      const poolMesh = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), waterMat);
+      poolMesh.rotation.x = -Math.PI / 2;
+      poolMesh.position.y = -0.18;
+      scene.add(poolMesh);
+
+      // ============================================================
+      // 6. ARCHITECTURAL PAVILION ("THE SOLARIUM")
+      // ============================================================
+      const pavilion = new THREE.Group();
+      scene.add(pavilion);
+
+      const matConcrete = new THREE.MeshStandardMaterial({
+        map: concreteTex, roughness: 0.78, metalness: 0.04, color: 0xe6dfd5
+      });
+      const matFloor = new THREE.MeshStandardMaterial({
+        map: stoneFloorTex, roughness: 0.48, metalness: 0.06, color: 0xe8e1d5
+      });
+      const matDarkStone = new THREE.MeshStandardMaterial({
+        map: darkStoneTex, roughness: 0.62, metalness: 0.08, color: 0x625d56
+      });
+      const matBronze = new THREE.MeshStandardMaterial({
+        color: 0x5c4732, roughness: 0.34, metalness: 0.78
+      });
+      const matGlass = new THREE.MeshPhysicalMaterial({
+        color: 0xc2d8ea,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.08,
+        metalness: 0.12,
+        reflectivity: 0.9
+      });
+      const matInteriorGlow = new THREE.MeshStandardMaterial({
+        color: 0xffd292,
+        emissive: new THREE.Color(0xff9d3b),
+        emissiveIntensity: 0.6,
+        roughness: 0.2
+      });
+      const matAccentWood = new THREE.MeshStandardMaterial({
+        color: 0x6a4b32, roughness: 0.66, metalness: 0.05
+      });
+
+      function addBox(w, h, d, x, y, z, mat, cast = true, receive = true) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = cast;
+        mesh.receiveShadow = receive;
+        pavilion.add(mesh);
+        return mesh;
+      }
+
+      // Main floating travertine plinth terrace
+      addBox(26, 0.7, 20, 0, -0.05, 0, matFloor, true, true);
+      // Lower plinth rim step sitting inside infinity pool
+      addBox(27.2, 0.32, 21.2, 0, -0.26, 0, matDarkStone, false, true);
+      // Stepping stones across the south pool entrance
+      for (let i = 0; i < 4; i++) {
+        addBox(2.8, 0.28, 1.35, -3.5, -0.08, 11.4 + i * 2.1, matFloor, true, true);
+      }
+
+      // Back solid monolithic wall (north)
+      addBox(21, 6.8, 0.75, -1, 3.7, -8.2, matConcrete);
+      // West feature wing wall
+      addBox(0.75, 6.8, 12.5, -11.2, 3.7, -2.3, matConcrete);
+      // East colonnade base wall
+      addBox(0.75, 1.2, 11.5, 10.2, 0.9, -2.0, matDarkStone);
+
+      // Dramatic cantilevered roof slab with open central oculus cutout (built from 4 beams)
+      const roofY = 7.25;
+      addBox(26.5, 0.62, 6.2, -0.2, roofY, -6.2, matConcrete);  // North roof
+      addBox(26.5, 0.62, 5.2, -0.2, roofY, 4.9, matConcrete);   // South roof
+      addBox(8.6, 0.62, 5.0, -9.15, roofY, -0.6, matConcrete);  // West roof
+      addBox(9.0, 0.62, 5.0, 8.55, roofY, -0.6, matConcrete);   // East roof
+
+      // Pergola shadow louvers over courtyard edge
+      for (let i = 0; i < 11; i++) {
+        addBox(0.18, 0.34, 5.2, -4.4 + i * 0.85, roofY - 0.14, -0.6, matBronze, true, false);
+      }
+
+      // Tall rhythmic colonnade columns (casting long sweeping shadows across travertine!)
+      for (let i = 0; i < 6; i++) {
+        const z = -7.0 + i * 2.9;
+        addBox(0.45, 6.65, 0.45, 10.2, 3.62, z, matConcrete);
+      }
+      for (let i = 0; i < 4; i++) {
+        const x = -8.5 + i * 5.8;
+        addBox(0.42, 6.65, 0.42, x, 3.62, 7.1, matConcrete);
+      }
+
+      // Interior architectural sanctuary core (glass-enclosed east/south corner)
+      addBox(9.2, 0.2, 7.8, -5.8, 0.36, -3.7, matDarkStone, false, true);
+      // Floor-to-ceiling low-iron glass curtain walls
+      addBox(8.9, 6.5, 0.08, -5.8, 3.65, 0.2, matGlass, false, false);
+      addBox(0.08, 6.5, 7.9, -1.35, 3.65, -3.7, matGlass, false, false);
+      // Minimalist bronze window mullions
+      for (let i = 0; i < 4; i++) {
+        addBox(0.12, 6.6, 0.16, -9.8 + i * 2.8, 3.65, 0.2, matBronze, true, false);
+      }
+
+      // Interior Hearth / Altar Bench & Warm Wood Slat Backdrop
+      addBox(4.2, 0.72, 1.4, -6.2, 0.82, -5.6, matDarkStone, true, true);
+      for (let i = 0; i < 12; i++) {
+        addBox(0.16, 5.2, 0.18, -8.5 + i * 0.44, 3.1, -7.65, matAccentWood, true, true);
+      }
+
+      // Glowing interior cove strips & architectural pendant lamps
+      const coveStrip1 = addBox(7.2, 0.12, 0.16, -6.0, 6.82, -7.5, matInteriorGlow, false, false);
+      const coveStrip2 = addBox(6.8, 0.1, 0.14, -5.8, 6.82, -0.4, matInteriorGlow, false, false);
+      // Sculptural pendant lamp
+      addBox(0.04, 2.2, 0.04, -6.2, 5.8, -4.4, matBronze, false, false);
+      const pendantOrb = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 16), matInteriorGlow);
+      pendantOrb.position.set(-6.2, 4.65, -4.4);
+      pavilion.add(pendantOrb);
+      // Warm courtyard floor bollards
+      const bollardGlows = [];
+      [[-8.2, 8.6], [1.4, 8.6], [8.6, 8.6]].forEach(([bx, bz]) => {
+        addBox(0.24, 0.9, 0.24, bx, 0.75, bz, matDarkStone, true, true);
+        const bg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.26), matInteriorGlow);
+        bg.position.set(bx, 1.05, bz);
+        pavilion.add(bg);
+        bollardGlows.push(bg);
+      });
+
+      // Courtyard sculptural sundial gnomon / monolith
+      const gnomonBase = addBox(1.8, 0.26, 1.8, 4.2, 0.43, 1.8, matDarkStone, true, true);
+      const gnomon = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.24, 4.6, 20), matBronze);
+      gnomon.position.set(4.2, 2.8, 1.8);
+      gnomon.castShadow = true;
+      gnomon.receiveShadow = true;
+      pavilion.add(gnomon);
+
+      // Minimalist Courtyard Olive Tree (organic shadow contrast)
+      const treeGroup = new THREE.Group();
+      treeGroup.position.set(6.2, 0.3, -4.8);
+      pavilion.add(treeGroup);
+      const matBark = new THREE.MeshStandardMaterial({ color: 0x4f4338, roughness: 0.92 });
+      const matLeaf = new THREE.MeshStandardMaterial({ color: 0x5c6e50, roughness: 0.8 });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 2.8, 8), matBark);
+      trunk.position.y = 1.4; trunk.rotation.z = 0.08; trunk.castShadow = true;
+      treeGroup.add(trunk);
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 1.9, 6), matBark);
+      b1.position.set(-0.45, 2.85, 0.25); b1.rotation.z = 0.55; b1.rotation.x = 0.25; b1.castShadow = true;
+      treeGroup.add(b1);
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 1.7, 6), matBark);
+      b2.position.set(0.5, 2.95, -0.2); b2.rotation.z = -0.48; b2.castShadow = true;
+      treeGroup.add(b2);
+      const canopyCoords = [
+        [0, 3.85, 0, 1.15], [-0.95, 3.55, 0.55, 0.88], [0.95, 3.7, -0.35, 0.82],
+        [0.2, 4.35, 0.4, 0.78], [-0.35, 4.2, -0.6, 0.75]
+      ];
+      canopyCoords.forEach(([cx, cy, cz, cr]) => {
+        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), matLeaf);
+        puff.position.set(cx, cy, cz);
+        puff.scale.set(1.25, 0.72, 1.1);
+        puff.castShadow = true;
+        puff.receiveShadow = true;
+        treeGroup.add(puff);
+      });
+
+      // Distant soft horizon hills / mountain ridge ring
+      const ridgeGeo = new THREE.CylinderGeometry(185, 215, 22, 84, 2, true);
+      const posAttr = ridgeGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const y = posAttr.getY(i);
+        if (y > 0) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          const angle = Math.atan2(z, x);
+          const h = Math.sin(angle * 3.0) * 6.5 + Math.cos(angle * 7.0 + 1.2) * 3.2 + Math.sin(angle * 13.0) * 1.4;
+          posAttr.setY(i, Math.max(-8, y + h - 4.0));
+        }
+      }
+      ridgeGeo.computeVertexNormals();
+      const ridgeMat = new THREE.MeshStandardMaterial({
+        color: 0x262d3d, roughness: 1.0, metalness: 0.0, side: THREE.BackSide
+      });
+      const ridgeMesh = new THREE.Mesh(ridgeGeo, ridgeMat);
+      ridgeMesh.position.y = 2.0;
+      scene.add(ridgeMesh);
+
+      // ============================================================
+      // 7. DYNAMIC LIGHT RIG (Mathematically Driven)
+      // ============================================================
+      const sunLight = new THREE.DirectionalLight(0xffe0b5, 2.2);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 140;
+      const dShadow = 28;
+      sunLight.shadow.camera.left = -dShadow;
+      sunLight.shadow.camera.right = dShadow;
+      sunLight.shadow.camera.top = dShadow;
+      sunLight.shadow.camera.bottom = -dShadow;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      const hemiLight = new THREE.HemisphereLight(0x88b0dd, 0x3b352d, 0.7);
+      scene.add(hemiLight);
+
+      const interiorLight1 = new THREE.PointLight(0xffa752, 0.6, 22, 1.8);
+      interiorLight1.position.set(-6.0, 4.1, -4.1);
+      scene.add(interiorLight1);
+
+      const interiorLight2 = new THREE.PointLight(0xffb86c, 0.3, 18, 2.0);
+      interiorLight2.position.set(-3.2, 1.6, 3.8);
+      scene.add(interiorLight2);
+
+      const fillBounceLight = new THREE.DirectionalLight(0x6d92c4, 0.25);
+      fillBounceLight.position.set(-20, 12, -18);
+      scene.add(fillBounceLight);
+
+      // ============================================================
+      // 8. APPLY SOLAR STATE TO 3D SCENE
+      // ============================================================
+      function applySolarToScene(solar, forceShadowUpdate = false) {
+        const pal = computePalette(solar);
+
+        // Update sky dome shader
+        skyUniforms.uSunDir.value.copy(solar.sunDir);
+        skyUniforms.uZenithColor.value.copy(pal.zenith);
+        skyUniforms.uHorizonColor.value.copy(pal.horizon);
+        skyUniforms.uSunColor.value.copy(pal.sunColor);
+        skyUniforms.uNightFactor.value = pal.n;
+        skyUniforms.uMoonDir.value.copy(solar.sunDir).multiplyScalar(-1).setY(Math.max(0.28, -solar.sunDir.y + 0.15)).normalize();
+
+        // Update cloud shader
+        cloudUniforms.uCloudColor.value.copy(pal.cloudColor);
+        cloudUniforms.uSunColor.value.copy(pal.sunColor);
+        cloudUniforms.uSunDir.value.copy(solar.sunDir);
+        cloudUniforms.uNightFactor.value = pal.n;
+        // Seasonal cloud variation
+        const N = dayOfYear(solar.dateStr);
+        cloudUniforms.uCoverage.value = clamp(0.45 + 0.08 * Math.sin((N - 170) / 365 * Math.PI * 2), 0.32, 0.56);
+
+        // Stars opacity
+        starUniforms.uOpacity.value = solar.starVisibility;
+
+        // Water reflection sync
+        waterUniforms.uSunDir.value.copy(solar.sunDir);
+        waterUniforms.uSunColor.value.copy(pal.sunColor);
+        waterUniforms.uSkyHorizon.value.copy(pal.horizon);
+        waterUniforms.uSkyZenith.value.copy(pal.zenith);
+        waterUniforms.uInteriorGlow.value = solar.interiorGlow;
+        waterUniforms.uNightFactor.value = pal.n;
+
+        // Aerial perspective fog & distant ridge color
+        scene.fog.color.copy(pal.horizon);
+        scene.fog.density = lerp(0.0042, 0.0068, pal.n * 0.6 + pal.g * 0.4);
+        ridgeMat.color.copy(pal.horizon).multiplyScalar(lerp(0.55, 0.22, pal.n));
+
+        // Position sun directional light (switch gently to subtle moon direction deep at night)
+        if (solar.altDeg > -4) {
+          sunLight.position.copy(solar.sunDir).multiplyScalar(58);
+          sunLight.intensity = lerp(0.18, 2.75, clamp(smoothstep(-3, 28, solar.altDeg), 0, 1));
+          sunLight.color.copy(pal.sunColor);
+        } else {
+          sunLight.position.copy(skyUniforms.uMoonDir.value).multiplyScalar(58);
+          sunLight.intensity = 0.28;
+          sunLight.color.setHex(0x8aa8dc);
+        }
+
+        // Hemisphere ambient bounce
+        hemiLight.color.copy(pal.zenith).lerp(pal.horizon, 0.35);
+        hemiLight.groundColor.copy(pal.horizon).multiplyScalar(lerp(0.32, 0.14, pal.n));
+        hemiLight.intensity = lerp(0.24, 0.85, pal.d);
+
+        // Interior warm practical lighting (inverse daylight mathematical curve)
+        const glow = solar.interiorGlow;
+        matInteriorGlow.emissiveIntensity = lerp(0.15, 2.8, glow);
+        interiorLight1.intensity = lerp(0.25, 3.8, glow);
+        interiorLight2.intensity = lerp(0.05, 1.5, glow);
+
+        // Exposure balancing across dramatic dynamic range
+        renderer.toneMappingExposure = lerp(0.96, 1.18, pal.n * 0.6 + pal.g * 0.4);
+
+        // Efficient shadow map caching: only rebuild when sun moves meaningfully
+        const sKey = `${solar.altDeg.toFixed(2)}_${solar.azDeg.toFixed(2)}`;
+        if (forceShadowUpdate || sKey !== state.lastShadowKey) {
+          renderer.shadowMap.needsUpdate = true;
+          state.lastShadowKey = sKey;
+        }
+      }
+
+      // ============================================================
+      // 9. UI BUILDING & SYNCHRONIZATION
+      // ============================================================
+      const el = (id) => document.getElementById(id);
+
+      // Build 24 dial ticks once
+      const ticksGroup = el('dial-ticks');
+      for (let h = 0; h < 24; h++) {
+        const ang = (h / 24) * Math.PI * 2 + Math.PI / 2; // 00:00 at bottom, 12:00 at top
+        const isMajor = h % 6 === 0;
+        const r1 = isMajor ? 77 : 80;
+        const r2 = 84;
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', (110 + r1 * Math.cos(ang)).toFixed(1));
+        line.setAttribute('y1', (110 + r1 * Math.sin(ang)).toFixed(1));
+        line.setAttribute('x2', (110 + r2 * Math.cos(ang)).toFixed(1));
+        line.setAttribute('y2', (110 + r2 * Math.sin(ang)).toFixed(1));
+        line.setAttribute('stroke', isMajor ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.14)');
+        line.setAttribute('stroke-width', isMajor ? '1.5' : '1');
+        ticksGroup.appendChild(line);
+      }
+
+      function minutesToDialXY(min, r = 88) {
+        // 00:00 at bottom (PI/2), 06:00 left (PI), 12:00 top (-PI/2), 18:00 right (0)
+        const angle = (min / 1440) * Math.PI * 2 + Math.PI / 2;
+        return {
+          x: 110 + r * Math.cos(angle),
+          y: 110 + r * Math.sin(angle)
+        };
+      }
+
+      function describeArc(startMin, endMin, r = 88) {
+        const s = minutesToDialXY(startMin, r);
+        const e = minutesToDialXY(endMin, r);
+        let diff = ((endMin - startMin) % 1440 + 1440) % 1440;
+        const largeArc = diff > 720 ? 1 : 0;
+        return `M ${s.x.toFixed(1)} ${s.y.toFixed(1)} A ${r} ${r} 0 ${largeArc} 1 ${e.x.toFixed(1)} ${e.y.toFixed(1)}`;
+      }
+
+      function updateSolarCurveSVG(solar) {
+        let pts = [];
+        let fillPts = ['M 0 80'];
+        for (let m = 0; m <= 1440; m += 30) {
+          const s = computeSolarState(m, solar.dateStr, solar.loc);
+          const x = (m / 1440) * 240;
+          const y = 45 - (s.altDeg / 90) * 40;
+          pts.push(`${m === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+          if (s.altDeg >= 0) fillPts.push(`L ${x.toFixed(1)} ${y.toFixed(1)}`);
+          else fillPts.push(`L ${x.toFixed(1)} 45`);
+        }
+        fillPts.push('L 240 80 Z');
+        el('solar-curve-line').setAttribute('d', pts.join(' '));
+        el('solar-curve-fill').setAttribute('d', fillPts.join(' '));
+
+        const cx = (solar.minutes / 1440) * 240;
+        const cy = 45 - (solar.altDeg / 90) * 40;
+        el('solar-curve-cursor').setAttribute('x1', cx.toFixed(1));
+        el('solar-curve-cursor').setAttribute('x2', cx.toFixed(1));
+        el('solar-curve-dot').setAttribute('cx', cx.toFixed(1));
+        el('solar-curve-dot').setAttribute('cy', cy.toFixed(1));
+      }
+
+      function updateUI(solar) {
+        const tStr = formatMinutes(solar.minutes);
+        const pct = Math.round((solar.minutes / 1440) * 100);
+
+        el('dial-time-readout').textContent = tStr;
+        el('mobile-time-readout').textContent = tStr;
+        el('contemplative-time').textContent = tStr;
+        el('dial-date-short').textContent = formatShortDate(solar.dateStr);
+        el('dial-day-progress').textContent = `${pct}% of day`;
+
+        el('phase-label').textContent = solar.phaseLabel;
+        el('contemplative-phase').textContent = solar.phaseLabel;
+        el('phase-dot').style.background = solar.phaseColor;
+        el('phase-dot').style.boxShadow = `0 0 10px ${solar.phaseColor}`;
+
+        el('dial-elevation').textContent = `${solar.altDeg >= 0 ? '+' : ''}${solar.altDeg.toFixed(1)}°`;
+        el('dial-intensity').textContent = `${Math.round(solar.intensityNorm * 100)}%`;
+
+        if (solar.polarState === 'polar_day') {
+          el('dial-sunrise-time').textContent = '24h';
+          el('dial-sunset-time').textContent = 'Sun';
+          el('dial-daylight-path').setAttribute('d', describeArc(0, 1439, 88));
+          el('dial-sunrise-marker').style.display = 'none';
+          el('dial-sunset-marker').style.display = 'none';
+        } else if (solar.polarState === 'polar_night') {
+          el('dial-sunrise-time').textContent = 'Polar';
+          el('dial-sunset-time').textContent = 'Night';
+          el('dial-daylight-path').setAttribute('d', '');
+          el('dial-sunrise-marker').style.display = 'none';
+          el('dial-sunset-marker').style.display = 'none';
+        } else {
+          el('dial-sunrise-time').textContent = formatMinutes(solar.sunriseMin);
+          el('dial-sunset-time').textContent = formatMinutes(solar.sunsetMin);
+          el('dial-daylight-path').setAttribute('d', describeArc(solar.sunriseMin, solar.sunsetMin, 88));
+          const sr = minutesToDialXY(solar.sunriseMin, 88);
+          const ss = minutesToDialXY(solar.sunsetMin, 88);
+          el('dial-sunrise-marker').style.display = 'block';
+          el('dial-sunset-marker').style.display = 'block';
+          el('dial-sunrise-marker').firstElementChild.setAttribute('cx', sr.x.toFixed(1));
+          el('dial-sunrise-marker').firstElementChild.setAttribute('cy', sr.y.toFixed(1));
+          el('dial-sunset-marker').firstElementChild.setAttribute('cx', ss.x.toFixed(1));
+          el('dial-sunset-marker').firstElementChild.setAttribute('cy', ss.y.toFixed(1));
+        }
+
+        // Handle position on circular dial
+        const hPos = minutesToDialXY(solar.minutes, 88);
+        el('dial-sun-handle').setAttribute('cx', hPos.x.toFixed(1));
+        el('dial-sun-handle').setAttribute('cy', hPos.y.toFixed(1));
+        el('dial-sun-halo').setAttribute('cx', hPos.x.toFixed(1));
+        el('dial-sun-halo').setAttribute('cy', hPos.y.toFixed(1));
+        el('dial-sun-handle').setAttribute('fill', solar.phaseColor);
+        el('dial-progress-path').setAttribute('d', describeArc(0, Math.max(1, solar.minutes), 73));
+
+        // Scrubber sync
+        el('time-scrubber').value = Math.round(solar.minutes);
+
+        // Telemetry Drawer
+        el('tel-azimuth').textContent = `${solar.azDeg.toFixed(1)}°`;
+        el('tel-kelvin').textContent = `${solar.kelvin.toLocaleString()} K`;
+        el('tel-lux').textContent = `${solar.lux.toLocaleString()} lx`;
+        el('tel-shadow').textContent = solar.shadowFactor;
+        el('tel-interior').textContent = `${Math.round(solar.interiorGlow * 100)}%`;
+        el('tel-stars').textContent = `${Math.round(solar.starVisibility * 100)}%`;
+        el('tel-declination').textContent = `${solar.declDeg >= 0 ? '+' : ''}${solar.declDeg.toFixed(1)}°`;
+        el('tel-moon').textContent = `${solar.lunar.label} ${solar.lunar.illum}%`;
+        const dlH = Math.floor(solar.dayLengthHours);
+        const dlM = Math.round((solar.dayLengthHours - dlH) * 60);
+        el('tel-day-length').textContent = `${dlH}h ${dlM}m day`;
+
+        updateSolarCurveSVG(solar);
+      }
+
+      function showToast(msg) {
+        const t = el('toast');
+        t.textContent = msg;
+        t.classList.remove('hide');
+        t.classList.add('show');
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => {
+          t.classList.remove('show');
+          t.classList.add('hide');
+        }, 2300);
+      }
+
+      // Smooth time jump using GSAP (instant if reduced motion)
+      let activeTimeTween = null;
+      function animateToMinutes(targetMin, duration = 1.4, onDone = null) {
+        if (activeTimeTween) activeTimeTween.kill();
+        if (state.reducedMotion || duration <= 0) {
+          state.minutes = ((targetMin % 1440) + 1440) % 1440;
+          state.dirty = true;
+          if (onDone) onDone();
+          return;
+        }
+        const obj = { m: state.minutes };
+        // Shortest path wrap around midnight
+        let diff = targetMin - obj.m;
+        if (diff > 720) diff -= 1440;
+        if (diff < -720) diff += 1440;
+        activeTimeTween = gsap.to(obj, {
+          m: obj.m + diff,
+          duration,
+          ease: 'power3.inOut',
+          onUpdate: () => {
+            state.minutes = ((obj.m % 1440) + 1440) % 1440;
+            state.dirty = true;
+          },
+          onComplete: () => {
+            activeTimeTween = null;
+            if (onDone) onDone();
+          }
+        });
+      }
+
+      function animateCameraToPreset(presetKey, duration = 1.35) {
+        const p = CAMERA_PRESETS[presetKey];
+        if (!p) return;
+        state.activeCameraPreset = presetKey;
+        document.querySelectorAll('[data-camera]').forEach(b => b.classList.toggle('active', b.dataset.camera === presetKey));
+
+        if (state.reducedMotion) {
+          camera.position.copy(p.pos);
+          camTarget.copy(p.target);
+          syncOrbitFromCamera();
+          return;
+        }
+        gsap.killTweensOf(camera.position);
+        gsap.killTweensOf(camTarget);
+        gsap.to(camera.position, {
+          x: p.pos.x, y: p.pos.y, z: p.pos.z, duration, ease: 'power3.inOut',
+          onUpdate: () => syncOrbitFromCamera()
+        });
+        gsap.to(camTarget, {
+          x: p.target.x, y: p.target.y, z: p.target.z, duration, ease: 'power3.inOut'
+        });
+      }
+
+      // ============================================================
+      // 10. SAVED MOMENTS
+      // ============================================================
+      function persistMoments() {
+        try { localStorage.setItem('moment_saved_v1', JSON.stringify(state.savedMoments)); } catch (e) {}
+      }
+
+      function renderMomentsList() {
+        const list = el('moments-list');
+        const all = [...state.savedMoments, ...DEFAULT_MOMENTS];
+        list.innerHTML = all.map(m => {
+          const s = computeSolarState(m.minutes, m.date, LOCATIONS[m.locationKey] || LOCATIONS.kharagpur);
+          return `
+            <div class="group bg-white/5 hover:bg-white/10 border border-white/8 rounded-2xl p-2.5 flex items-center justify-between gap-2 cursor-pointer transition" data-moment-id="${m.id}">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${s.phaseColor}; box-shadow:0 0 8px ${s.phaseColor};"></span>
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-white/95 truncate">${m.name}</div>
+                  <div class="text-[10px] text-white/50 tabular-nums">${formatMinutes(m.minutes)} · ${formatShortDate(m.date)} · ${s.phaseLabel}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                ${m.isPreset ? `<span class="text-[9px] uppercase tracking-wider text-white/30 px-1">Ex</span>` : `<button class="opacity-60 hover:opacity-100 p-1 text-white/70" data-delete-id="${m.id}" title="Delete moment">×</button>`}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('[data-moment-id]').forEach(card => {
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-delete-id]')) {
+              const delId = e.target.closest('[data-delete-id]').dataset.deleteId;
+              state.savedMoments = state.savedMoments.filter(x => x.id !== delId);
+              persistMoments();
+              renderMomentsList();
+              showToast('Moment removed');
+              return;
+            }
+            const id = card.dataset.momentId;
+            const m = all.find(x => x.id === id);
+            if (!m) return;
+            state.dateStr = m.date;
+            state.locationKey = m.locationKey;
+            el('date-input').value = m.date;
+            el('date-input-mobile').value = m.date;
+            el('location-select').value = m.locationKey;
+            animateToMinutes(m.minutes, 1.3);
+            if (m.cam) animateCameraToPreset(m.cam, 1.3);
+            showToast(`Loaded "${m.name}"`);
+          });
+        });
+      }
+
+      // ============================================================
+      // 11. EVENT LISTENERS & INTERACTIONS
+      // ============================================================
+      // Sync initial inputs
+      el('date-input').value = state.dateStr;
+      el('date-input-mobile').value = state.dateStr;
+      el('location-select').value = state.locationKey;
+      if (state.reducedMotion) el('toggle-reduced-motion').textContent = 'On';
+
+      // Horizontal scrubber
+      el('time-scrubber').addEventListener('input', (e) => {
+        if (activeTimeTween) activeTimeTween.kill();
+        state.isPlaying = false;
+        updatePlayButton();
+        state.minutes = Number(e.target.value);
+        state.dirty = true;
+      });
+
+      // Circular SVG dial drag scrubbing
+      const dialSvg = el('time-dial-svg');
+      let dialDragging = false;
+      function updateDialFromPointer(e) {
+        const rect = dialSvg.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let angle = Math.atan2(e.clientY - cy, e.clientX - cx) - Math.PI / 2;
+        angle = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        state.minutes = (angle / (Math.PI * 2)) * 1440;
+        state.dirty = true;
+      }
+      dialSvg.addEventListener('pointerdown', (e) => {
+        if (activeTimeTween) activeTimeTween.kill();
+        state.isPlaying = false;
+        updatePlayButton();
+        dialDragging = true;
+        dialSvg.setPointerCapture(e.pointerId);
+        updateDialFromPointer(e);
+      });
+      dialSvg.addEventListener('pointermove', (e) => {
+        if (!dialDragging) return;
+        updateDialFromPointer(e);
+      });
+      dialSvg.addEventListener('pointerup', () => { dialDragging = false; });
+
+      // Quick jump buttons
+      document.querySelectorAll('[data-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-jump]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          state.isPlaying = false;
+          updatePlayButton();
+          const s = computeSolarState(state.minutes, state.dateStr, LOCATIONS[state.locationKey]);
+          const mode = btn.dataset.jump;
+          let target = 720;
+          if (mode === 'sunrise') target = s.sunriseMin !== null ? s.sunriseMin + 12 : 390;
+          else if (mode === 'midday') target = s.solarNoonMin;
+          else if (mode === 'golden') target = s.sunsetMin !== null ? s.sunsetMin - 42 : 995;
+          else if (mode === 'sunset') target = s.sunsetMin !== null ? s.sunsetMin - 4 : 1035;
+          else if (mode === 'midnight') target = 0;
+          animateToMinutes(target, 1.45);
+        });
+      });
+
+      // Play / Pause Time-Lapse
+      function updatePlayButton() {
+        const icon = el('play-icon');
+        if (state.isPlaying) {
+          icon.setAttribute('data-lucide', 'pause');
+          icon.classList.remove('ml-0.5');
+        } else {
+          icon.setAttribute('data-lucide', 'play');
+          icon.classList.add('ml-0.5');
+        }
+        lucide.createIcons();
+      }
+      el('btn-play').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        state.isReplaying = false;
+        updatePlayButton();
+      });
+      el('speed-select').addEventListener('change', (e) => { state.speed = Number(e.target.value); });
+
+      // Visual Day Replay (sweeps 05:00 -> 23:30 smoothly in 12s)
+      el('btn-replay').addEventListener('click', () => {
+        if (activeTimeTween) activeTimeTween.kill();
+        state.isPlaying = false;
+        updatePlayButton();
+        state.isReplaying = true;
+        state.minutes = 300;
+        const obj = { m: 300 };
+        showToast('Replaying solar arc (05:00 → 23:30)');
+        animateCameraToPreset('hero', 2.0);
+        activeTimeTween = gsap.to(obj, {
+          m: 1410,
+          duration: state.reducedMotion ? 1.5 : 12,
+          ease: 'none',
+          onUpdate: () => {
+            state.minutes = obj.m;
+            state.dirty = true;
+          },
+          onComplete: () => {
+            state.isReplaying = false;
+            activeTimeTween = null;
+            showToast('Day replay complete');
+          }
+        });
+      });
+
+      // Location & Date
+      el('location-select').addEventListener('change', (e) => {
+        state.locationKey = e.target.value;
+        state.dirty = true;
+        showToast(`Location set to ${LOCATIONS[state.locationKey].name}`);
+      });
+      function setDate(val) {
+        if (!val) return;
+        state.dateStr = val;
+        el('date-input').value = val;
+        el('date-input-mobile').value = val;
+        state.dirty = true;
+      }
+      el('date-input').addEventListener('change', (e) => setDate(e.target.value));
+      el('date-input-mobile').addEventListener('change', (e) => setDate(e.target.value));
+
+      document.querySelectorAll('[data-season]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = SEASONS[btn.dataset.season];
+          if (!s) return;
+          document.querySelectorAll('[data-season]').forEach(b => b.classList.toggle('active', b.dataset.season === btn.dataset.season));
+          setDate(s.date);
+          showToast(`${s.label} · ${formatShortDate(s.date)}`);
+        });
+      });
+
+      // Drawers (Telemetry & Moments)
+      function toggleDrawer(id, open) {
+        const d = el(id);
+        const shouldOpen = open !== undefined ? open : d.classList.contains('opacity-0');
+        if (shouldOpen) {
+          const other = id === 'telemetry-drawer' ? 'moments-drawer' : 'telemetry-drawer';
+          toggleDrawer(other, false);
+          d.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          d.classList.add('translate-x-0', 'opacity-100', 'pointer-events-auto');
+        } else {
+          d.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+          d.classList.remove('translate-x-0', 'opacity-100', 'pointer-events-auto');
+        }
+      }
+      el('btn-telemetry').addEventListener('click', () => toggleDrawer('telemetry-drawer'));
+      el('close-telemetry').addEventListener('click', () => toggleDrawer('telemetry-drawer', false));
+      el('btn-moments').addEventListener('click', () => { renderMomentsList(); toggleDrawer('moments-drawer'); });
+      el('close-moments').addEventListener('click', () => toggleDrawer('moments-drawer', false));
+
+      // Save Moment
+      el('btn-save-moment').addEventListener('click', () => {
+        const input = el('moment-name-input');
+        const s = computeSolarState(state.minutes, state.dateStr, LOCATIONS[state.locationKey]);
+        const name = input.value.trim() || `${s.phaseLabel} (${formatMinutes(state.minutes)})`;
+        state.savedMoments.unshift({
+          id: 'm-' + Date.now(),
+          name,
+          minutes: Math.round(state.minutes),
+          date: state.dateStr,
+          locationKey: state.locationKey,
+          cam: state.activeCameraPreset
+        });
+        input.value = '';
+        persistMoments();
+        renderMomentsList();
+        showToast(`Saved "${name}"`);
+      });
+
+      // Camera presets
+      document.querySelectorAll('[data-camera]').forEach(btn => {
+        btn.addEventListener('click', () => animateCameraToPreset(btn.dataset.camera));
+      });
+
+      // Compare Mode (Real-Time Dual Scissor Pass!)
+      const compareDivider = el('compare-divider');
+      const compareBar = el('compare-bar');
+      function updateCompareUI() {
+        el('compare-label-a').textContent = `A · ${formatMinutes(state.compareMinutesA)}`;
+        el('compare-label-b').textContent = `B · ${formatMinutes(state.compareMinutesB)}`;
+        el('compare-time-a').value = formatMinutes(state.compareMinutesA);
+        el('compare-time-b').value = formatMinutes(state.compareMinutesB);
+        compareDivider.style.left = `${(state.compareSplit * 100).toFixed(2)}%`;
+      }
+      function setCompareMode(on) {
+        state.compareMode = on;
+        el('btn-compare').classList.toggle('active', on);
+        compareDivider.classList.toggle('active', on);
+        if (on) {
+          compareBar.classList.remove('hidden');
+          compareBar.classList.add('flex');
+          updateCompareUI();
+          showToast('Drag the center divider to compare times');
+        } else {
+          compareBar.classList.add('hidden');
+          compareBar.classList.remove('flex');
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+          state.dirty = true;
+        }
+      }
+      el('btn-compare').addEventListener('click', () => setCompareMode(!state.compareMode));
+      el('compare-close').addEventListener('click', () => setCompareMode(false));
+      el('compare-time-a').addEventListener('change', (e) => {
+        state.compareMinutesA = parseTimeToMinutes(e.target.value);
+        updateCompareUI();
+      });
+      el('compare-time-b').addEventListener('change', (e) => {
+        state.compareMinutesB = parseTimeToMinutes(e.target.value);
+        updateCompareUI();
+      });
+      el('compare-swap').addEventListener('click', () => {
+        const tmp = state.compareMinutesA;
+        state.compareMinutesA = state.compareMinutesB;
+        state.compareMinutesB = tmp;
+        updateCompareUI();
+      });
+      el('compare-preset-btn').addEventListener('click', () => {
+        state.comparePairIdx = (state.comparePairIdx + 1) % COMPARE_PAIRS.length;
+        const p = COMPARE_PAIRS[state.comparePairIdx];
+        state.compareMinutesA = p.a;
+        state.compareMinutesB = p.b;
+        el('compare-preset-btn').textContent = p.label;
+        updateCompareUI();
+      });
+
+      let draggingDivider = false;
+      compareDivider.addEventListener('pointerdown', (e) => {
+        draggingDivider = true;
+        compareDivider.setPointerCapture(e.pointerId);
+      });
+      compareDivider.addEventListener('pointermove', (e) => {
+        if (!draggingDivider) return;
+        state.compareSplit = clamp(e.clientX / window.innerWidth, 0.08, 0.92);
+        compareDivider.style.left = `${(state.compareSplit * 100).toFixed(2)}%`;
+      });
+      compareDivider.addEventListener('pointerup', () => { draggingDivider = false; });
+
+      // Contemplative Fullscreen Mode
+      function setContemplative(on) {
+        state.isContemplative = on;
+        document.body.classList.toggle('contemplative-mode', on);
+      }
+      el('btn-contemplative').addEventListener('click', () => setContemplative(true));
+      el('btn-exit-contemplative').addEventListener('click', () => setContemplative(false));
+
+      // Reduced Motion Toggle
+      el('toggle-reduced-motion').addEventListener('click', () => {
+        state.reducedMotion = !state.reducedMotion;
+        el('toggle-reduced-motion').textContent = state.reducedMotion ? 'On' : 'Off';
+        showToast(state.reducedMotion ? 'Reduced motion enabled' : 'Standard motion enabled');
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') { e.preventDefault(); el('btn-play').click(); }
+        else if (e.key === 'f' || e.key === 'F') setContemplative(!state.isContemplative);
+        else if (e.key === 'Escape' && state.isContemplative) setContemplative(false);
+        else if (e.key === 'c' || e.key === 'C') setCompareMode(!state.compareMode);
+      });
+
+      // Responsive Resize
+      window.addEventListener('resize', () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        state.dirty = true;
+      });
+
+      // ============================================================
+      // 12. MAIN RENDER LOOP WITH ADAPTIVE QUALITY SCALING
+      // ============================================================
+      let lastTime = performance.now();
+      let fpsFrames = 0;
+      let fpsAccum = 0;
+      let elapsedSim = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.08);
+        lastTime = now;
+
+        // Smooth adaptive FPS monitoring (adjust pixel ratio only when needed)
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 1.0) {
+          const fps = Math.round(fpsFrames / fpsAccum);
+          el('perf-readout').textContent = `Adaptive · ${fps} FPS`;
+          if (fps < 36 && currentPixelRatio > 1.0) {
+            currentPixelRatio = Math.max(1.0, currentPixelRatio - 0.25);
+            renderer.setPixelRatio(currentPixelRatio);
+            starUniforms.uPixelRatio.value = currentPixelRatio;
+          } else if (fps > 55 && currentPixelRatio < Math.min(window.devicePixelRatio || 1, 2)) {
+            currentPixelRatio = Math.min(window.devicePixelRatio || 1, currentPixelRatio + 0.25);
+            renderer.setPixelRatio(currentPixelRatio);
+            starUniforms.uPixelRatio.value = currentPixelRatio;
+          }
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+
+        // Advance shader ambient animation (clouds, ripples, twinkling stars)
+        if (!state.reducedMotion) {
+          elapsedSim += dt;
+          cloudUniforms.uTime.value = elapsedSim;
+          waterUniforms.uTime.value = elapsedSim;
+          starUniforms.uTime.value = elapsedSim;
+        }
+
+        // Advance time-lapse when playing
+        if (state.isPlaying) {
+          state.minutes = (state.minutes + (dt * state.speed) / 6.0) % 1440;
+          state.dirty = true;
+        }
+
+        // Smooth camera orbit damping
+        if (!orbit.isDragging) {
+          if (state.isContemplative && !state.reducedMotion) {
+            orbit.targetTheta += dt * 0.028; // serene slow breathing orbit
+          }
+        }
+        orbit.theta = lerp(orbit.theta, orbit.targetTheta, state.reducedMotion ? 1 : 0.08);
+        orbit.phi = lerp(orbit.phi, orbit.targetPhi, state.reducedMotion ? 1 : 0.08);
+        orbit.radius = lerp(orbit.radius, orbit.targetRadius, state.reducedMotion ? 1 : 0.08);
+
+        camera.position.set(
+          camTarget.x + orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta),
+          camTarget.y + orbit.radius * Math.cos(orbit.phi),
+          camTarget.z + orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta)
+        );
+        camera.lookAt(camTarget);
+
+        const loc = LOCATIONS[state.locationKey];
+
+        if (state.compareMode) {
+          // Real-time dual scissor pass: Time A left, Time B right!
+          const w = window.innerWidth;
+          const h = window.innerHeight;
+          const splitX = Math.floor(w * state.compareSplit);
+
+          renderer.setScissorTest(true);
+
+          const solarA = computeSolarState(state.compareMinutesA, state.dateStr, loc);
+          applySolarToScene(solarA, true);
+          renderer.setViewport(0, 0, w, h);
+          renderer.setScissor(0, 0, splitX, h);
+          renderer.render(scene, camera);
+
+          const solarB = computeSolarState(state.compareMinutesB, state.dateStr, loc);
+          applySolarToScene(solarB, true);
+          renderer.setViewport(0, 0, w, h);
+          renderer.setScissor(splitX, 0, w - splitX, h);
+          renderer.render(scene, camera);
+
+          renderer.setScissorTest(false);
+          if (state.dirty) {
+            updateUI(solarA);
+            state.dirty = false;
+          }
+        } else {
+          const solar = computeSolarState(state.minutes, state.dateStr, loc);
+          if (state.dirty) {
+            applySolarToScene(solar, false);
+            updateUI(solar);
+            state.dirty = false;
+          }
+          renderer.render(scene, camera);
+        }
+      }
+
+      // Initialize Lucide icons & initial frame
+      lucide.createIcons();
+      renderMomentsList();
+      const initSolar = computeSolarState(state.minutes, state.dateStr, LOCATIONS[state.locationKey]);
+      applySolarToScene(initSolar, true);
+      updateUI(initSolar);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
